@@ -11,7 +11,7 @@ internal sealed class ValidateAction : BaseCommand
     
     public ValidateAction()
     {
-        Command = new Command("validate", "Validate the source dir and its mirror for consistency.")
+        Command = new Command("validate", "Validate a source directory and its mirror for consistency.")
         {
             Srcdir,
             DstDir,

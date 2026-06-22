@@ -8,11 +8,11 @@ static class Program
     static int Main(string[] args)
     {
         RootCommand rootCommand = new("CommandLine utility for managing music library");
-
+        
         IEnumerable<BaseCommand> commands =
         [
+            new MirrorAction(),
             new ValidateAction(),
-            new MirrorAction()
         ];
 
         foreach (var cmd in commands)

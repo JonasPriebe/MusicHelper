@@ -10,7 +10,7 @@ internal sealed class MirrorAction : BaseCommand
 
     public MirrorAction()
     {
-        Command = new Command("mirror", "Mirror the directory recursively, while converting lossless formats on the way.")
+        Command = new Command("mirror", "Mirror a directory recursively, while converting lossless formats on the way.")
         {
             Srcdir,
             DstDir,
