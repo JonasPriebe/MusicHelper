@@ -1,10 +1,20 @@
+using musicHelper.Converters;
+
 namespace musicHelper.Mirroring;
 
-public class LibraryMirror(DirectoryInfo sourceDir, DirectoryInfo destinationDir, Dictionary<string, string> mapping, string[] ignoreExtension)
+public class LibraryMirror(
+    DirectoryInfo sourceDir,
+    DirectoryInfo destinationDir,
+    Dictionary<string, string> mapping,
+    string[] ignoreExtension,
+    IFileConverter? converter)
     : ILibraryMirror
 {
+
     public async Task Mirror()
     {
+        if (converter == null)
+            throw new InvalidOperationException("Cannot mirror a library without a converter.");
         foreach (var dir in sourceDir.EnumerateDirectories("*", SearchOption.AllDirectories))
             Directory.CreateDirectory(ToDestDir(dir).FullName);
         
@@ -23,12 +33,14 @@ public class LibraryMirror(DirectoryInfo sourceDir, DirectoryInfo destinationDir
             });
     }
 
-    private ValueTask ConvertFile(FileInfo source, FileInfo dest, CancellationToken ct)
+    private async ValueTask ConvertFile(FileInfo source, FileInfo dest, CancellationToken ct)
     {
-        source.CopyTo(dest.FullName);
-        return ValueTask.CompletedTask;
+        await Task.Run(() =>
+        {
+            converter!.ConvertFile(source, dest);
+        }, ct);
     }
-
+    
     public void Validate()
     {
         var missed = sourceDir.EnumerateFiles("*", SearchOption.AllDirectories)
@@ -36,9 +48,13 @@ public class LibraryMirror(DirectoryInfo sourceDir, DirectoryInfo destinationDir
             .Where(x=> !ignoreExtension.Contains(x.Extension))
             .Where(f => !IsInMirror(f, destinationDir))
             .ToList();
-        
-        if (missed.Count == 0) 
+
+        if (missed.Count == 0)
+        {
             Console.WriteLine("All files validated, none were missed!");
+            return;
+        }
+
         missed.ForEach(x => Console.WriteLine($"{x.FullName} -> {ToDestPath(x,destinationDir)}"));
         Console.WriteLine("We missed " + missed.Count + " files!");
     }
@@ -52,15 +68,12 @@ public class LibraryMirror(DirectoryInfo sourceDir, DirectoryInfo destinationDir
 
     private FileInfo ToDestPath(FileInfo file, DirectoryInfo dst)
     {
-        FileInfo fileWithCorrectExtension;
-        if (mapping.TryGetValue(file.Extension, out var value))
-            fileWithCorrectExtension = new FileInfo(Path.ChangeExtension(file.FullName, 
-                value));
-        else
-            fileWithCorrectExtension = file;
+        var relativePath = Path.GetRelativePath(sourceDir.FullName, file.FullName);
+        var relativeWithNewExtenstion = mapping .TryGetValue(relativePath, out var value)
+            ? Path.ChangeExtension(relativePath, value)
+            : relativePath;
         
-        return new FileInfo(Path.GetFullPath(Path.GetRelativePath(sourceDir.FullName, 
-            fileWithCorrectExtension.FullName),dst.FullName));
+        return new FileInfo(Path.GetFullPath(relativeWithNewExtenstion,dst.FullName));
     }
     
     private DirectoryInfo ToDestDir(DirectoryInfo dir) =>

@@ -37,7 +37,8 @@ internal sealed class ValidateAction : BaseCommand
         dst.Refresh();
         if (!dst.Exists)
             throw new DirectoryNotFoundException(dst.FullName);
-        var fh = new LibraryMirror(src, dst, mapping,ignoreExtension);
+        var fh = new LibraryMirror(src, dst, mapping,ignoreExtension, null);
+        
         fh.Validate();
     }
 }

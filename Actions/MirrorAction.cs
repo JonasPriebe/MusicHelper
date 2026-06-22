@@ -1,4 +1,5 @@
 using System.CommandLine;
+using musicHelper.Converters;
 using musicHelper.Mirroring;
 
 namespace musicHelper.Actions;
@@ -36,7 +37,7 @@ internal sealed class MirrorAction : BaseCommand
         dst.Refresh();
         if (!dst.Exists)
             new DirectoryInfo(dst.FullName).Create();
-        var fh = new LibraryMirror(src, dst, mapping, ignoreExtension);
+        var fh = new LibraryMirror(src, dst, mapping, ignoreExtension, new FfMpegConverterAac());
         fh.Mirror().GetAwaiter().GetResult();
     }
 }
