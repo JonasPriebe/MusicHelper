@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using musicHelper.Converters;
 
 namespace musicHelper.Mirroring;
@@ -10,42 +11,54 @@ public class LibraryMirror(
     IFileConverter? converter)
     : ILibraryMirror
 {
-
     public async Task Mirror()
     {
+        var exceptions = new ConcurrentQueue<Exception>();
+
         if (converter == null)
             throw new InvalidOperationException("Cannot mirror a library without a converter.");
-        foreach (var dir in sourceDir.EnumerateDirectories("*", SearchOption.AllDirectories))
-            Directory.CreateDirectory(ToDestDir(dir).FullName);
         
+        foreach (var dir in sourceDir.EnumerateDirectories("*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(ToDestDir(dir).FullName);
+        }
+
         await Parallel.ForEachAsync(
             sourceDir.EnumerateFiles("*", SearchOption.AllDirectories),
             new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount },
             async (file, ct) =>
             {
-                var dest = ToDestPath(file, destinationDir);
-                if (dest.Exists) return;
-                if(ignoreExtension.Contains(file.Extension)) return;
-                if (mapping.ContainsKey(file.Extension))
-                    await ConvertFile(file, dest, ct);
-                else
-                    file.CopyTo(dest.FullName);
+                try
+                {
+                    if (ignoreExtension.Contains(file.Extension))
+                        return;
+
+                    var shouldConvert = mapping.ContainsKey(file.Extension);
+                    var dest = ToDestPath(file, destinationDir);
+
+                    if (dest.Exists)
+                        return;
+
+                    if (shouldConvert)
+                        await ConvertFile(file, dest, ct);
+                    else
+                        file.CopyTo(dest.FullName);
+                }
+                catch (Exception e)
+                {
+                    exceptions.Enqueue(new Exception(
+                        $"Failed processing {file.FullName}", e));
+                    Console.WriteLine("Exception caught!");
+                }
             });
+        if (!exceptions.IsEmpty) throw new AggregateException(exceptions);
     }
 
-    private async ValueTask ConvertFile(FileInfo source, FileInfo dest, CancellationToken ct)
-    {
-        await Task.Run(() =>
-        {
-            converter!.ConvertFile(source, dest);
-        }, ct);
-    }
-    
     public void Validate()
     {
         var missed = sourceDir.EnumerateFiles("*", SearchOption.AllDirectories)
             .AsParallel()
-            .Where(x=> !ignoreExtension.Contains(x.Extension))
+            .Where(x => !ignoreExtension.Contains(x.Extension))
             .Where(f => !IsInMirror(f, destinationDir))
             .ToList();
 
@@ -55,11 +68,17 @@ public class LibraryMirror(
             return;
         }
 
-        missed.ForEach(x => Console.WriteLine($"{x.FullName} -> {ToDestPath(x,destinationDir)}"));
+        missed.ForEach(x => Console.WriteLine($"{x.FullName} -> {ToDestPath(x, destinationDir)}"));
         Console.WriteLine("We missed " + missed.Count + " files!");
     }
 
-    bool IsInMirror(FileInfo file, DirectoryInfo dst)
+
+    private async ValueTask ConvertFile(FileInfo source, FileInfo dest, CancellationToken ct)
+    {
+        await Task.Run(() => { converter!.ConvertFile(source, dest); }, ct);
+    }
+
+    private bool IsInMirror(FileInfo file, DirectoryInfo dst)
     {
         var fileInMirror = ToDestPath(file, dst);
         fileInMirror.Refresh();
@@ -69,13 +88,17 @@ public class LibraryMirror(
     private FileInfo ToDestPath(FileInfo file, DirectoryInfo dst)
     {
         var relativePath = Path.GetRelativePath(sourceDir.FullName, file.FullName);
-        var relativeWithNewExtenstion = mapping .TryGetValue(relativePath, out var value)
-            ? Path.ChangeExtension(relativePath, value)
-            : relativePath;
-        
-        return new FileInfo(Path.GetFullPath(relativeWithNewExtenstion,dst.FullName));
+
+        if (mapping.TryGetValue(file.Extension, out var targetExtension))
+            relativePath = Path.ChangeExtension(relativePath, targetExtension);
+
+        return new FileInfo(
+            Path.GetFullPath(relativePath, dst.FullName));
     }
-    
-    private DirectoryInfo ToDestDir(DirectoryInfo dir) =>
-        new(Path.GetFullPath(Path.GetRelativePath(sourceDir.FullName, dir.FullName), destinationDir.FullName));
+
+    private DirectoryInfo ToDestDir(DirectoryInfo dir)
+    {
+        return new DirectoryInfo(Path.GetFullPath(Path.GetRelativePath(sourceDir.FullName, dir.FullName),
+            destinationDir.FullName));
+    }
 }

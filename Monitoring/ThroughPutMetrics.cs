@@ -4,7 +4,8 @@ namespace musicHelper.Monitoring;
 
 public static class ThroughPutMetrics
 {
-    public static async Task ReportThrouput(Func<long> getBytes, Func<long> getCount, long totalBytes, Stopwatch stopwatch, TimeSpan interval, 
+    public static async Task ReportThrousput(Func<long> getBytes, Func<long> getCount, long totalBytes,
+        Stopwatch stopwatch, TimeSpan interval,
         CancellationToken ct)
     {
         long lastBytes = 0;
@@ -40,10 +41,9 @@ public static class ThroughPutMetrics
         }
         catch (OperationCanceledException)
         {
-            
         }
     }
-    
+
     private static string FormatEta(TimeSpan eta)
     {
         if (eta <= TimeSpan.Zero || eta == TimeSpan.MaxValue)
@@ -53,9 +53,10 @@ public static class ThroughPutMetrics
             ? $"{(int)eta.TotalHours:D2}:{eta.Minutes:D2}:{eta.Seconds:D2}"
             : $"{eta.Minutes:D2}:{eta.Seconds:D2}";
     }
+
     private static string FormatBytes(long bytes)
     {
-        double mb = bytes / (1024.0 * 1024.0);
+        var mb = bytes / (1024.0 * 1024.0);
         return mb >= 1024
             ? $"{mb / 1024.0:F2} GB"
             : $"{mb:F1} MB";
@@ -63,7 +64,7 @@ public static class ThroughPutMetrics
 
     private static string FormatRate(double bytesPerSecond)
     {
-        double mbps = bytesPerSecond / (1024.0 * 1024.0);
+        var mbps = bytesPerSecond / (1024.0 * 1024.0);
         return $"{mbps:F2} MB/s";
     }
 }

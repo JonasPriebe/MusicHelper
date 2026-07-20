@@ -4,7 +4,4 @@ public interface ILibraryMirror
 {
     Task Mirror();
     void Validate();
-    
 }
-
-

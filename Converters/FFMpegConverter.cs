@@ -1,5 +1,4 @@
 using FFMpegCore;
-using FFMpegCore.Arguments;
 using FFMpegCore.Enums;
 
 namespace musicHelper.Converters;
@@ -17,8 +16,12 @@ public class FfMpegConverterAac : IFileConverter
                 .WithCustomArgument("-aac_pns 0")
                 .WithAudioSamplingRate(44100)
                 .WithCustomArgument("-map 0:a:0")
+                .WithCustomArgument("-map 0:v:0?")
+                .WithCustomArgument("-c:v copy")
+                .WithCustomArgument("-disposition:v attached_pic")
                 .WithCustomArgument("-map_metadata 0")
-                )
-            .ProcessSynchronously();
+                .WithCustomArgument("-threads 1")
+            )
+            .ProcessSynchronously(true);
     }
 }

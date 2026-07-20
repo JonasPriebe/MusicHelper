@@ -3,16 +3,16 @@ using musicHelper.Actions;
 
 namespace musicHelper;
 
-static class Program
+internal static class Program
 {
-    static int Main(string[] args)
+    private static int Main(string[] args)
     {
         RootCommand rootCommand = new("CommandLine utility for managing music library");
-        
+
         IEnumerable<BaseCommand> commands =
         [
             new MirrorAction(),
-            new ValidateAction(),
+            new ValidateAction()
         ];
 
         foreach (var cmd in commands)
