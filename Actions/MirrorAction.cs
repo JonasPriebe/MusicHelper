@@ -45,7 +45,7 @@ internal sealed class MirrorAction : BaseCommand
 
         var fh = new LibraryMirror(src, dst, mapping, ignoreExtension, new FfMpegConverterAac());
 
-        using var cancel = new CancelOnCtrlC();
+        using var cancel = CancelOnCtrlC();
 
         try
         {

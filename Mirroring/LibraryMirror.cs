@@ -11,6 +11,12 @@ public class LibraryMirror(
     IFileConverter? converter)
     : ILibraryMirror
 {
+    private sealed record ConversionInfo
+    {
+        public required FileInfo Src { get; init; }
+        public required FileInfo Dest { get; init; }
+    }
+
     public async Task Mirror(CancellationToken cancellationToken)
     {
         var exceptions = new ConcurrentQueue<Exception>();
@@ -18,38 +24,49 @@ public class LibraryMirror(
         if (converter == null)
             throw new InvalidOperationException("Cannot mirror a library without a converter.");
         var directories = sourceDir.EnumerateDirectories("*", SearchOption.AllDirectories).Prepend(sourceDir);
-        
-        List<FileInfo> convertFiles = [];
-        List<FileInfo> moveFiles = [];
-        
+
+        List<ConversionInfo> convertFiles = [];
+        List<ConversionInfo> moveFiles = [];
+
         foreach (var dir in directories)
         {
-            Directory.CreateDirectory(ToDestDir(dir).FullName);
-            var files =  dir.EnumerateFiles("*", SearchOption.TopDirectoryOnly);
+            var destDir = ToDestDir(dir);
+            Directory.CreateDirectory(destDir.FullName);
+
+            var files = dir.EnumerateFiles("*", SearchOption.TopDirectoryOnly);
             foreach (var file in files)
             {
-                if(ignoreExtension.Contains(file.Extension.ToLowerInvariant()))
+                var destFile = ToDestPath(file, destinationDir);
+                if (destFile.Exists || ignoreExtension.Contains(file.Extension.ToLowerInvariant()))
                     continue;
-                
+
                 if (mapping.ContainsKey(file.Extension.ToLowerInvariant()))
-                    convertFiles.Add(file);
+                    convertFiles.Add(new ConversionInfo
+                    {
+                        Src = file,
+                        Dest = destFile
+                    });
                 else
-                    moveFiles.Add(file);
+                    moveFiles.Add(new ConversionInfo
+                    {
+                        Src = file,
+                        Dest = destFile
+                    });
             }
         }
 
         await MoveFiles(moveFiles, exceptions, cancellationToken);
-        
+
         await ConvertAndMove(convertFiles, exceptions, cancellationToken);
-        
+
         if (!exceptions.IsEmpty) throw new AggregateException(exceptions);
     }
 
-    private async Task ConvertAndMove(List<FileInfo> convertFiles, ConcurrentQueue<Exception> exceptions,
+    private async Task ConvertAndMove(List<ConversionInfo> filesToConvert, ConcurrentQueue<Exception> exceptions,
         CancellationToken cancellationToken)
     {
         await Parallel.ForEachAsync(
-            convertFiles,
+            filesToConvert,
             new ParallelOptions
             {
                 MaxDegreeOfParallelism = Environment.ProcessorCount,
@@ -57,14 +74,10 @@ public class LibraryMirror(
             },
             async (file, ct) =>
             {
-                var dest = ToDestPath(file, destinationDir);
                 var succeeded = false;
                 try
                 {
-                    if (dest.Exists)
-                        return;
-
-                    await ConvertFile(file, dest, ct);
+                    await ConvertFile(file.Src, file.Dest, ct);
                     succeeded = true;
                 }
                 catch (Exception e)
@@ -72,18 +85,18 @@ public class LibraryMirror(
                     if (ct.IsCancellationRequested)
                         return;
 
-                    exceptions.Enqueue(new Exception($"Failed processing {file.FullName}", e));
+                    exceptions.Enqueue(new Exception($"Failed processing {file.Src.FullName}", e));
                     Console.WriteLine("Exception caught, while converting files!");
                 }
                 finally
                 {
-                    if(succeeded == false)
-                        CleanUpPartial(dest, file);
+                    if (succeeded == false)
+                        CleanUpPartial(file.Dest, file.Src);
                 }
             });
     }
 
-    private async Task MoveFiles(List<FileInfo> moveFiles, ConcurrentQueue<Exception> exceptions,
+    private async Task MoveFiles(List<ConversionInfo> moveFiles, ConcurrentQueue<Exception> exceptions,
         CancellationToken cancellationToken)
     {
         await Parallel.ForEachAsync(
@@ -95,15 +108,11 @@ public class LibraryMirror(
             },
             async (file, ct) =>
             {
-                var dest = ToDestPath(file, destinationDir);
                 var succeeded = false;
                 try
                 {
-                    if (dest.Exists)
-                        return;
-
-                    await using var sourceStream = file.OpenRead();
-                    await using var destStream = dest.Create();
+                    await using var sourceStream = file.Src.OpenRead();
+                    await using var destStream = file.Dest.Create();
                     await sourceStream.CopyToAsync(destStream, ct);
                     succeeded = true;
                 }
@@ -112,13 +121,13 @@ public class LibraryMirror(
                     if (ct.IsCancellationRequested)
                         return;
 
-                    exceptions.Enqueue(new Exception($"Failed copying {file.FullName}", e));
+                    exceptions.Enqueue(new Exception($"Failed copying {file.Src.FullName}", e));
                     Console.WriteLine("Exception caught while copying files!");
                 }
                 finally
                 {
                     if (succeeded == false)
-                        CleanUpPartial(dest, file);
+                        CleanUpPartial(file.Dest, file.Src);
                 }
             });
     }
@@ -127,9 +136,13 @@ public class LibraryMirror(
     {
         try
         {
-            File.Delete(dest.FullName); 
-            Console.WriteLine($"Deleted partial {file.FullName}");
-        } catch { /* best effort */ }
+            File.Delete(dest.FullName);
+            Console.WriteLine($"Deleted partial for {file.FullName}");
+        }
+        catch
+        {
+            /* best effort */
+        }
     }
 
     public void Validate()

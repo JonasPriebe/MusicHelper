@@ -6,12 +6,12 @@ internal abstract class BaseCommand
 {
     internal readonly Option<DirectoryInfo> DstDir = new("--destination-dir")
     {
-        Description = "The destination directory to be validated."
+        Description = "The destination directory."
     };
 
     internal readonly Option<string[]> IgnoreExtension = new("--ignore-extension")
     {
-        Description = "Extensions which should be ignored."
+        Description = "Extensions which should be ignored, will not be moved or converted."
     };
 
     internal readonly Option<string[]> MapOption = new("--map")
@@ -22,7 +22,7 @@ internal abstract class BaseCommand
 
     internal readonly Option<DirectoryInfo> Srcdir = new("--source-dir")
     {
-        Description = "The source directory which we validate against."
+        Description = "The source directory to be used."
     };
 
     /// <summary>
@@ -47,5 +47,10 @@ internal abstract class BaseCommand
         }
 
         return mapping;
+    }
+
+    protected static CancelOnCtrlC CancelOnCtrlC()
+    {
+        return new CancelOnCtrlC();
     }
 }
