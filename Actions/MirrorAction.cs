@@ -44,7 +44,19 @@ internal sealed class MirrorAction : BaseCommand
         AssertMapping(mapping);
 
         var fh = new LibraryMirror(src, dst, mapping, ignoreExtension, new FfMpegConverterAac());
-        fh.Mirror().GetAwaiter().GetResult();
+
+        using var cancel = new CancelOnCtrlC();
+
+        try
+        {
+            fh.Mirror(cancel.Token).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException)
+        {
+            Console.WriteLine("Mirroring cancelled.");
+            return;
+        }
+
         var end = DateTime.Now;
         Console.WriteLine("Mirroring took: " + (end - start));
     }
